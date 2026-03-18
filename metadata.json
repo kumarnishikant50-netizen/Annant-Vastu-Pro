@@ -1,0 +1,5 @@
+{
+  "name": "Annant Vastu Pro 1",
+  "description": "Premium Vastu consulting tool with interactive 9x9 Chakra, AI defect detection, and personalized remedies.",
+  "requestFramePermissions": ["camera", "microphone", "geolocation"]
+}
