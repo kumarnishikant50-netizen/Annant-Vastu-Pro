@@ -2,7 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { GoogleGenAI } from '@google/genai';
 import { motion, AnimatePresence } from 'motion/react';
-import { Video, UploadCloud, Loader2, Play, FileText, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { Video, UploadCloud, Loader2, Play, FileText, CheckCircle2, ArrowLeft, Camera } from 'lucide-react';
 import clsx from 'clsx';
 import Markdown from 'react-markdown';
 import { Link } from 'react-router-dom';
@@ -13,6 +13,7 @@ export default function VideoAnalyzer() {
   const [report, setReport] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
+  const [astroDetails, setAstroDetails] = useState('');
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
@@ -68,7 +69,7 @@ export default function VideoAnalyzer() {
               }
             },
             {
-              text: "Analyze this video walkthrough of a property for Vastu compliance. Identify the main entrance direction if possible, the placement of key rooms (kitchen, bedrooms, bathrooms), and any visible Vastu defects. Provide a structured report with observations and remedies."
+              text: `Analyze this video walkthrough of a property based on Modern Advanced Vastu principles (including MahaVastu, 16 zones, 5 elements balancing, and space alchemy) AND Astro-Vastu. Identify the main entrance direction if possible, the placement of key rooms (kitchen, bedrooms, bathrooms), and any visible Vastu defects. ${astroDetails ? `The occupant's astrological details are: "${astroDetails}". Please correlate the Vastu observations with their astrological chart.` : ''} Provide a structured report with observations and practical, modern remedies (like color therapy, metal strips, or elemental balancing without structural demolition, including Astro-Vastu remedies).`
             }
           ]
         }
@@ -136,9 +137,35 @@ export default function VideoAnalyzer() {
                   <UploadCloud className="w-8 h-8 text-zinc-400" />
                 </div>
                 <h3 className="text-lg font-medium text-zinc-200 mb-2">Upload Video Walkthrough</h3>
-                <p className="text-sm text-zinc-500 max-w-xs mx-auto">
+                <p className="text-sm text-zinc-500 max-w-xs mx-auto mb-6">
                   Drag & drop a video file here, or click to select. Max size: 50MB.
                 </p>
+                
+                <div className="flex flex-col sm:flex-row gap-4 w-full max-w-xs mx-auto">
+                  <button 
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      document.getElementById('video-camera-input')?.click();
+                    }}
+                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg transition-colors border border-zinc-700"
+                  >
+                    <Camera className="w-4 h-4" />
+                    Record Video
+                  </button>
+                  <input 
+                    id="video-camera-input"
+                    type="file" 
+                    accept="video/*" 
+                    capture="environment" 
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files && e.target.files.length > 0) {
+                        onDrop(Array.from(e.target.files));
+                      }
+                    }}
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -148,6 +175,17 @@ export default function VideoAnalyzer() {
               {error}
             </div>
           )}
+
+          <div className="w-full">
+            <label className="block text-xs text-zinc-400 mb-1 ml-1">Astrological Details (Optional)</label>
+            <input
+              type="text"
+              placeholder="e.g., Taurus Ascendant, Jupiter in 2nd house..."
+              value={astroDetails}
+              onChange={(e) => setAstroDetails(e.target.value)}
+              className="w-full bg-zinc-950/50 border border-zinc-800 rounded-lg px-4 py-3 text-sm text-zinc-200 focus:outline-none focus:border-amber-500/50 transition-colors"
+            />
+          </div>
 
           <button
             onClick={analyzeVideo}

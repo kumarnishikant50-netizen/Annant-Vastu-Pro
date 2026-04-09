@@ -6,9 +6,10 @@ import clsx from 'clsx';
 import { Link } from 'react-router-dom';
 
 const zoneSystems = {
-  8: ["North", "NE", "East", "SE", "South", "SW", "West", "NW"],
-  16: ["North", "NNE", "NE", "ENE", "East", "ESE", "SE", "SSE", "South", "SSW", "SW", "WSW", "West", "WNW", "NW", "NNW"],
+  8: ["Center", "North", "NE", "East", "SE", "South", "SW", "West", "NW"],
+  16: ["Center", "North", "NNE", "NE", "ENE", "East", "ESE", "SE", "SSE", "South", "SSW", "SW", "WSW", "West", "WNW", "NW", "NNW"],
   32: [
+    "Center",
     "N1", "N2", "N3", "N4", "N5", "N6", "N7", "N8",
     "E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8",
     "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8",
@@ -22,7 +23,8 @@ export default function ManualReport() {
   const [formData, setFormData] = useState({
     item: commonItems[0],
     direction: zoneSystems[16][0],
-    color: ''
+    color: '',
+    bedHeadPosition: ''
   });
 
   const handleAddItem = (e: React.FormEvent) => {
@@ -31,10 +33,11 @@ export default function ManualReport() {
       id: Math.random().toString(36).substr(2, 9),
       item: formData.item,
       direction: formData.direction,
-      color: formData.color
+      color: formData.color,
+      bedHeadPosition: formData.bedHeadPosition
     };
     setItems([...items, newItem]);
-    setFormData({ ...formData, color: '' }); // Reset color
+    setFormData({ ...formData, color: '', bedHeadPosition: '' }); // Reset color and bed head position
   };
 
   const handleRemoveItem = (id: string) => {
@@ -76,15 +79,18 @@ export default function ManualReport() {
         <form onSubmit={handleAddItem} className="grid grid-cols-1 md:grid-cols-4 gap-6 items-end">
           <div>
             <label className="block text-sm font-medium text-zinc-400 mb-2">Item</label>
-            <select
+            <input
+              list="vastu-items"
               value={formData.item}
               onChange={(e) => setFormData({ ...formData, item: e.target.value })}
+              placeholder="Select or type an item..."
               className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-zinc-200 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
-            >
+            />
+            <datalist id="vastu-items">
               {commonItems.map(item => (
-                <option key={item} value={item}>{item}</option>
+                <option key={item} value={item} />
               ))}
-            </select>
+            </datalist>
           </div>
 
           <div>
@@ -130,6 +136,23 @@ export default function ManualReport() {
             />
           </div>
 
+          {formData.item.toLowerCase().includes('bed') && (
+            <div>
+              <label className="block text-sm font-medium text-zinc-400 mb-2">Head Direction (Sleeping)</label>
+              <select
+                value={formData.bedHeadPosition}
+                onChange={(e) => setFormData({ ...formData, bedHeadPosition: e.target.value })}
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-zinc-200 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
+              >
+                <option value="">Select Direction</option>
+                <option value="North">North</option>
+                <option value="East">East</option>
+                <option value="South">South</option>
+                <option value="West">West</option>
+              </select>
+            </div>
+          )}
+
           <div className="md:col-span-4 flex justify-end mt-2">
             <button
               type="submit"
@@ -162,7 +185,7 @@ export default function ManualReport() {
               </thead>
               <tbody className="divide-y divide-zinc-800/50 print:divide-gray-300">
                 {items.map((item, index) => {
-                  const evaluation = evaluateItem(item.item, item.direction, item.color);
+                  const evaluation = evaluateItem(item.item, item.direction, item.color, item.bedHeadPosition);
                   return (
                     <motion.tr 
                       key={item.id}
@@ -171,7 +194,12 @@ export default function ManualReport() {
                       className="hover:bg-zinc-800/20 transition-colors print:hover:bg-transparent"
                     >
                       <td className="px-4 py-4 border-r border-zinc-800/50 print:border-gray-300">{index + 1}</td>
-                      <td className="px-4 py-4 font-medium text-zinc-200 print:text-black border-r border-zinc-800/50 print:border-gray-300">{item.item}</td>
+                      <td className="px-4 py-4 font-medium text-zinc-200 print:text-black border-r border-zinc-800/50 print:border-gray-300">
+                        {item.item}
+                        {item.bedHeadPosition && (
+                          <div className="text-xs text-zinc-500 mt-1 font-normal">Head: {item.bedHeadPosition}</div>
+                        )}
+                      </td>
                       <td className="px-4 py-4 border-r border-zinc-800/50 print:border-gray-300">
                         <span className="px-2 py-1 rounded bg-zinc-800 text-zinc-300 text-xs border border-zinc-700 print:bg-transparent print:border-none print:p-0 print:text-black">
                           {item.direction}

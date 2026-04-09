@@ -1,12 +1,11 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { db } from '../firebase';
-import { doc, setDoc, serverTimestamp, collection, query, orderBy, getDocs, limit } from 'firebase/firestore';
 import { GoogleGenAI } from '@google/genai';
-import { Upload, FileImage, Sparkles, AlertCircle, CheckCircle2, RefreshCw, Download, Clock, ChevronRight, Calendar, ArrowLeft } from 'lucide-react';
+import { Upload, FileImage, Sparkles, AlertCircle, CheckCircle2, RefreshCw, Download, Clock, ChevronRight, Calendar, ArrowLeft, Camera, User, Building2, MapPin } from 'lucide-react';
 import { motion } from 'motion/react';
 import { v4 as uuidv4 } from 'uuid';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 
 export default function FloorPlanAnalyzer() {
   const [files, setFiles] = useState<File[]>([]);
@@ -15,27 +14,20 @@ export default function FloorPlanAnalyzer() {
   const [result, setResult] = useState<any | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<any[]>([]);
+  const [astroDetails, setAstroDetails] = useState('');
+  
+  const [clientName, setClientName] = useState('');
+  const [projectType, setProjectType] = useState('');
+  const [location, setLocation] = useState('');
+  
+  const { user } = useAuth();
 
   useEffect(() => {
-    const fetchHistory = async () => {
-      try {
-        const q = query(
-          collection(db, 'reports'),
-          orderBy('createdAt', 'desc'),
-          limit(10)
-        );
-        const snapshot = await getDocs(q);
-        const reports = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        setHistory(reports);
-      } catch (err) {
-        console.error("Error fetching history:", err);
-      }
-    };
-    fetchHistory();
-  }, []);
+    // Firebase history fetch removed
+  }, [user]);
 
   const loadHistoryItem = (item: any) => {
-    setResult(item);
+    setResult(item.data);
     setFiles([]);
     setFilePreviews([]);
     setError(null);
@@ -62,6 +54,14 @@ export default function FloorPlanAnalyzer() {
 
   const analyzeFloorPlan = async () => {
     if (files.length === 0) return;
+    if (!user) {
+      setError("Please sign in to generate and save reports.");
+      return;
+    }
+    if (!clientName || !projectType || !location) {
+      setError("Please fill in all project details (Client Name, Project Type, Location).");
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -87,16 +87,26 @@ export default function FloorPlanAnalyzer() {
       const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
       const prompt = `
-        Analyze these floor plan documents/images based on Vastu Shastra principles.
+        Analyze these floor plan documents/images based on Modern Advanced Vastu principles (including MahaVastu, 16 zones, 32 entrances, 5 elements balancing, and space alchemy) AND Astro-Vastu.
         Assume North is at the top unless marked otherwise.
+        ${astroDetails ? `The occupant's astrological details are: "${astroDetails}". Please correlate the Vastu zones with their astrological chart and planetary positions.` : ''}
         
         Provide a structured JSON response with the following format exactly:
         {
           "title": "A short title for the analysis",
-          "analysis": "A detailed paragraph explaining the overall Vastu compliance and energy flow of this floor plan.",
-          "defects": ["List of 3-5 specific Vastu defects found (e.g., Kitchen in North East)"],
-          "remedies": ["List of 3-5 practical remedies for the identified defects"]
+          "analysis": "A detailed paragraph explaining the overall Vastu compliance and energy flow of this floor plan using modern advanced Vastu and Astro-Vastu concepts.",
+          "defects": ["List of 3-5 specific Vastu defects found (e.g., Kitchen in North East causing water/fire element clash)"],
+          "remedies": [
+            {
+              "defect": "Specific Vastu defect",
+              "remedy": "Name of the remedy",
+              "steps": ["Step 1: Get a red color tape...", "Step 2: Paste it on the floor..."]
+            }
+          ]
         }
+        
+        CRITICAL INSTRUCTION FOR REMEDIES:
+        For every defect, provide highly detailed, step-by-step remedial actions that a user can follow easily. Break down complex remedies into simpler, actionable instructions. Do not just say "fix the entrance", explain EXACTLY how to fix it with specific colors, objects, or structural changes.
       `;
 
       const response = await ai.models.generateContent({
@@ -115,18 +125,18 @@ export default function FloorPlanAnalyzer() {
         const jsonStr = response.text?.trim() || '{}';
         const analysisData = JSON.parse(jsonStr);
 
-        // Save to Firestore
         const reportId = uuidv4();
         const newReportData = {
           id: reportId,
-          userId: 'anonymous',
-          title: analysisData.title || 'Vastu Floor Plan Analysis',
-          analysis: analysisData.analysis || 'Analysis completed.',
-          defects: analysisData.defects || [],
-          remedies: analysisData.remedies || [],
-          createdAt: serverTimestamp()
+          userId: user.uid,
+          type: 'floorplan',
+          title: analysisData.title || `Vastu Analysis - ${clientName}`,
+          clientName,
+          projectType,
+          location,
+          data: analysisData,
+          createdAt: new Date()
         };
-        await setDoc(doc(db, 'reports', reportId), newReportData);
 
         setHistory(prev => [{...newReportData, createdAt: new Date()}, ...prev].slice(0, 10));
         setResult(analysisData);
@@ -160,6 +170,50 @@ export default function FloorPlanAnalyzer() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Left: Upload & Preview */}
         <div className="space-y-6 print:hidden">
+          <div className="bg-zinc-900/50 border border-zinc-800/50 rounded-2xl p-6 backdrop-blur-sm">
+            <h2 className="text-xl font-serif text-amber-400 mb-6 flex items-center gap-2">
+              <FileImage className="w-5 h-5" /> Project Details
+            </h2>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-zinc-400 mb-1 flex items-center gap-2">
+                  <User className="w-4 h-4" /> Client Name
+                </label>
+                <input 
+                  type="text" 
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  placeholder="e.g., John Doe"
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-zinc-200 focus:outline-none focus:border-amber-500/50"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-zinc-400 mb-1 flex items-center gap-2">
+                  <Building2 className="w-4 h-4" /> Project Type
+                </label>
+                <input 
+                  type="text" 
+                  value={projectType}
+                  onChange={(e) => setProjectType(e.target.value)}
+                  placeholder="e.g., Residential, Commercial"
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-zinc-200 focus:outline-none focus:border-amber-500/50"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-zinc-400 mb-1 flex items-center gap-2">
+                  <MapPin className="w-4 h-4" /> Location
+                </label>
+                <input 
+                  type="text" 
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  placeholder="e.g., Mumbai, India"
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-lg px-4 py-2.5 text-zinc-200 focus:outline-none focus:border-amber-500/50"
+                />
+              </div>
+            </div>
+          </div>
+
           {files.length === 0 ? (
             <div 
               {...getRootProps()} 
@@ -171,9 +225,36 @@ export default function FloorPlanAnalyzer() {
                 <Upload className="w-8 h-8 text-amber-500" />
               </div>
               <h3 className="text-xl font-medium text-zinc-200 mb-2">Upload Floor Plans & Documents</h3>
-              <p className="text-zinc-500 text-sm max-w-xs mx-auto">
+              <p className="text-zinc-500 text-sm max-w-xs mx-auto mb-6">
                 Drag & drop multiple files here, or click to select.
               </p>
+              
+              <div className="flex flex-col sm:flex-row gap-4 w-full max-w-xs mx-auto">
+                <button 
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    document.getElementById('camera-input')?.click();
+                  }}
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-lg transition-colors border border-zinc-700"
+                >
+                  <Camera className="w-4 h-4" />
+                  Take Photo
+                </button>
+                <input 
+                  id="camera-input"
+                  type="file" 
+                  accept="image/*" 
+                  capture="environment" 
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                      onDrop(Array.from(e.target.files));
+                    }
+                  }}
+                />
+              </div>
+
               <div className="mt-6 flex items-center gap-2 text-xs text-zinc-600">
                 <FileImage className="w-4 h-4" />
                 Supports Images, PDFs, and more
@@ -216,23 +297,35 @@ export default function FloorPlanAnalyzer() {
                 )}
               </div>
               
-              <div className="mt-4 flex gap-3">
-                <button 
-                  onClick={resetAnalyzer}
-                  disabled={loading}
-                  className="flex-1 py-3 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  <RefreshCw className="w-4 h-4" /> Reset
-                </button>
-                {!result && (
+              <div className="mt-4 flex flex-col gap-3">
+                <div className="w-full">
+                  <label className="block text-xs text-zinc-400 mb-1 ml-1">Astrological Details (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Aries Ascendant, Moon in 4th house..."
+                    value={astroDetails}
+                    onChange={(e) => setAstroDetails(e.target.value)}
+                    className="w-full bg-zinc-950/50 border border-zinc-800 rounded-lg px-4 py-2 text-sm text-zinc-200 focus:outline-none focus:border-amber-500/50 transition-colors"
+                  />
+                </div>
+                <div className="flex gap-3">
                   <button 
-                    onClick={analyzeFloorPlan}
+                    onClick={resetAnalyzer}
                     disabled={loading}
-                    className="flex-[2] py-3 px-4 bg-amber-500 hover:bg-amber-600 text-zinc-950 rounded-xl font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.2)]"
+                    className="flex-1 py-3 px-4 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                   >
-                    <Sparkles className="w-4 h-4" /> Generate Vastu Report
+                    <RefreshCw className="w-4 h-4" /> Reset
                   </button>
-                )}
+                  {!result && (
+                    <button 
+                      onClick={analyzeFloorPlan}
+                      disabled={loading}
+                      className="flex-[2] py-3 px-4 bg-amber-500 hover:bg-amber-600 text-zinc-950 rounded-xl font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(245,158,11,0.2)]"
+                    >
+                      <Sparkles className="w-4 h-4" /> Generate Vastu Report
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -254,7 +347,7 @@ export default function FloorPlanAnalyzer() {
                       <p className="text-sm font-medium text-zinc-200 truncate">{item.title}</p>
                       <p className="text-xs text-zinc-500 flex items-center gap-1 mt-1">
                         <Calendar className="w-3 h-3" />
-                        {item.createdAt?.toDate ? item.createdAt.toDate().toLocaleDateString() : new Date(item.createdAt).toLocaleDateString()}
+                        {item.createdAt ? (item.createdAt.toDate ? item.createdAt.toDate().toLocaleDateString() : new Date(item.createdAt).toLocaleDateString()) : 'Just now'}
                       </p>
                     </div>
                     <ChevronRight className="w-4 h-4 text-zinc-600 group-hover:text-amber-500 transition-colors shrink-0" />
@@ -323,13 +416,23 @@ export default function FloorPlanAnalyzer() {
 
                 <div>
                   <h3 className="text-sm font-medium text-emerald-400 flex items-center gap-2 mb-3 print:text-green-700">
-                    <CheckCircle2 className="w-4 h-4" /> Suggested Remedies
+                    <CheckCircle2 className="w-4 h-4" /> Step-by-Step Remedies
                   </h3>
-                  <ul className="space-y-2">
-                    {result.remedies?.map((remedy: string, i: number) => (
-                      <li key={i} className="text-sm text-zinc-300 flex items-start gap-2 bg-emerald-500/5 p-3 rounded-xl border border-emerald-500/10 print:bg-transparent print:border-gray-300 print:text-black">
-                        <span className="text-emerald-500 text-xs mt-0.5 shrink-0">✦</span>
-                        {remedy}
+                  <ul className="space-y-4">
+                    {result.remedies?.map((remedy: any, i: number) => (
+                      <li key={i} className="bg-emerald-500/5 p-4 rounded-xl border border-emerald-500/10 print:bg-transparent print:border-gray-300 print:text-black">
+                        <div className="flex items-start gap-3 mb-2">
+                          <span className="text-emerald-500 text-xs mt-1 shrink-0">✦</span>
+                          <div>
+                            <h4 className="text-sm font-medium text-emerald-400 print:text-green-700">{remedy.remedy}</h4>
+                            {remedy.defect && <p className="text-xs text-zinc-500 print:text-gray-500 mt-0.5">For: {remedy.defect}</p>}
+                          </div>
+                        </div>
+                        <ol className="list-decimal list-inside space-y-1 ml-6 text-sm text-zinc-300 print:text-black">
+                          {remedy.steps?.map((step: string, j: number) => (
+                            <li key={j} className="leading-relaxed">{step}</li>
+                          ))}
+                        </ol>
                       </li>
                     ))}
                   </ul>
